@@ -103,6 +103,14 @@
   }
   /* slides up out of the way when scrolling down, returns on scroll up */
   header.tucked{transform:translate3d(0,-100%,0);}
+  /* mid-list the header comes back slim: just search / filters / sort.
+     Filter chips stay hidden unless FILTERS is tapped while slim. */
+  header.compact .title-row, header.compact #setupBox, header.compact #barsWrap, header.compact .viewas{display:none;}
+  header.compact{padding-top:calc(8px + env(safe-area-inset-top));padding-bottom:8px;}
+  header.compact:not(.peek-filters) .filter-rows{display:none;}
+  header.compact:not(.peek-filters) #filterToggle .caret{transform:none;}
+  header.compact.peek-filters .filter-rows{display:flex;}
+  header.compact.peek-filters #filterToggle .caret{transform:rotate(90deg);}
   .title-row{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap;}
   h1{
     font-family:'Press Start 2P',monospace;font-size:12px;margin:0;
@@ -1974,32 +1982,57 @@ function updateFilterLabel(){
   });
 })();
 
-// Header tucks away on scroll-down, returns on scroll-up
+// Header tucks away on scroll-down and only comes back on a deliberate pull-up.
+// Mid-list it returns slim (search / filters / sort); the full header lives at the top.
 (function(){
   const hdr=document.querySelector('header');
-  let lastY=window.scrollY, ticking=false, tucked=false;
-  const THRESHOLD=6, TOP_ZONE=80;
+  const TOP_ZONE=80;      // within this many px of the top: always the full header
+  const TUCK_DIST=40;     // downward travel before it hides
+  const REVEAL_DIST=150;  // upward travel (one continuous pull) before it comes back
+  let lastY=Math.max(0,window.scrollY), turnY=lastY, dir=0, ticking=false, tucked=false, compact=false, fullH=0;
+
+  // Keep the list from jumping when the header changes size: the space the full header
+  // takes in the page is held with a bottom margin while it's slim.
+  // Browsers that do scroll anchoring would otherwise "correct" the scroll position when the
+  // header resizes; switch that off just for the resize.
+  const root=document.documentElement;
+  function noAnchor(){ root.style.overflowAnchor='none'; requestAnimationFrame(()=>requestAnimationFrame(()=>{ root.style.overflowAnchor=''; })); }
+  function holdSpace(){ noAnchor(); hdr.style.marginBottom = compact ? Math.max(0, fullH - hdr.offsetHeight)+'px' : ''; }
+  function setCompact(on){
+    if(on===compact) return;
+    if(on){ fullH=hdr.offsetHeight; hdr.classList.remove('peek-filters'); }
+    compact=on; hdr.classList.toggle('compact',on); holdSpace();
+  }
+  function setTucked(on){
+    tucked=on; hdr.classList.toggle('tucked',on);
+    if(on && hdr.classList.contains('peek-filters')){ hdr.classList.remove('peek-filters'); holdSpace(); }
+  }
+
   function onScroll(){
-    const y=Math.max(0,window.scrollY);
-    const dy=y-lastY;
+    const y=Math.max(0,window.scrollY), dy=y-lastY;
+    if(dy>0 && dir!==1){ dir=1; turnY=lastY; }
+    else if(dy<0 && dir!==-1){ dir=-1; turnY=lastY; }
     if(y<TOP_ZONE){
-      if(tucked){ hdr.classList.remove('tucked'); tucked=false; }
-    } else if(dy>THRESHOLD && !tucked){
-      if(!/INPUT|SELECT/.test(document.activeElement?.tagName||'')){
-        hdr.classList.add('tucked'); tucked=true;
-      }
-    } else if(dy<-THRESHOLD && tucked){
-      hdr.classList.remove('tucked'); tucked=false;
+      if(tucked) setTucked(false);
+      setCompact(false);
+    } else if(dir===1 && !tucked && y-turnY>TUCK_DIST){
+      if(!/INPUT|SELECT/.test(document.activeElement?.tagName||'')){ setCompact(true); setTucked(true); }
+    } else if(dir===-1 && tucked && turnY-y>REVEAL_DIST){
+      setTucked(false);
     }
-    if(Math.abs(dy)>THRESHOLD) lastY=y;
-    ticking=false;
+    lastY=y; ticking=false;
   }
   window.addEventListener('scroll',()=>{
     if(!ticking){ requestAnimationFrame(onScroll); ticking=true; }
   },{passive:true});
-  document.getElementById('search').addEventListener('focus',()=>{
-    hdr.classList.remove('tucked'); tucked=false;
-  });
+  document.getElementById('search').addEventListener('focus',()=>{ setTucked(false); });
+  // FILTERS tapped while slim: show the chips just for now, without changing the saved open/closed choice
+  document.getElementById('filterToggle').addEventListener('click',ev=>{
+    if(!compact) return;
+    ev.stopImmediatePropagation();
+    hdr.classList.toggle('peek-filters');
+    holdSpace();
+  },true);
 })();
 
 // Add-to-Home-Screen hint (iOS Safari only, dismissible, hidden when standalone)
