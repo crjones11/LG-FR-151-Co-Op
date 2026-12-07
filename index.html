@@ -85,11 +85,14 @@
 
   /* Top of the page: title, players, progress, "I am". Ordinary content — it scrolls away. */
   .top-block{
+    max-width:732px;width:calc(100% - 28px);box-sizing:border-box;margin:12px auto 0;
     background:linear-gradient(180deg,#5890c8 0%, #4878a8 100%);
     background-color:#5890c8;
-    padding:12px 14px 0;
-    padding-top:calc(12px + env(safe-area-inset-top));
+    border:3px solid var(--navy-dk);border-radius:10px;
+    box-shadow:inset 0 0 0 2px rgba(255,255,255,.18), 0 3px 0 var(--navy-dk);
+    padding:12px 12px 12px;
   }
+  .top-block .viewas{margin-bottom:0;}
   /* Only the slim search / filters / sort bar sticks. It never changes size on its own,
      so nothing below it jumps. It slides away while scrolling down and returns on a deliberate pull up. */
   header{
@@ -105,7 +108,8 @@
     backface-visibility:hidden;
     -webkit-backface-visibility:hidden;
   }
-  header .controls{margin-top:0;}
+  header .controls{margin-top:0;max-width:732px;margin-left:auto;margin-right:auto;}
+  @media (min-width:641px){ header .filter-rows{padding-left:max(14px,calc((100% - 732px)/2));padding-right:max(14px,calc((100% - 732px)/2));} }
   header.tucked{transform:translate3d(0,-100%,0);}
   /* Home Screen app: no browser bar, so keep the sticky bar below the status bar and paint behind it */
   .status-fill{display:none;}
@@ -510,7 +514,7 @@
 
   /* ---- mobile first ---- */
   @media (max-width:640px){
-    .top-block{padding:10px 10px 0;}
+    .top-block{width:calc(100% - 20px);margin-top:10px;padding:10px 10px 10px;}
     header{padding:8px 10px 8px;}
     h1{font-size:10px;}
     .sub{display:none;}
@@ -743,19 +747,6 @@
 <body>
 
 <div class="status-fill"></div>
-<div class="top-block" id="topBlock">
-  <div class="title-row">
-    <h1>KANTO TRAIL</h1>
-    <span class="sub">LEAFGREEN × FIRERED — SHARED DEX LOG</span>
-  </div>
-  <div id="setupBox">
-    <div class="setup-summary" id="setupSummary"></div>
-    <div class="players" id="playerCards"></div>
-    <div class="setup-done" id="setupDone">✓ DONE — COLLAPSE</div>
-  </div>
-  <div class="progress-wrap" id="barsWrap"></div>
-  <div class="viewas">I AM: <select id="viewAsSel"></select></div>
-</div>
 <header>
   <div class="controls">
     <div class="search-wrap">
@@ -787,6 +778,20 @@
     <div class="chip" id="collapseAll">⊟ FOLD</div>
   </div>
 </header>
+
+<div class="top-block" id="topBlock">
+  <div class="title-row">
+    <h1>KANTO TRAIL</h1>
+    <span class="sub">LEAFGREEN × FIRERED — SHARED DEX LOG</span>
+  </div>
+  <div id="setupBox">
+    <div class="setup-summary" id="setupSummary"></div>
+    <div class="players" id="playerCards"></div>
+    <div class="setup-done" id="setupDone">✓ DONE — COLLAPSE</div>
+  </div>
+  <div class="progress-wrap" id="barsWrap"></div>
+  <div class="viewas">I AM: <select id="viewAsSel"></select></div>
+</div>
 
 <div class="hof-modal" id="hofModal"></div>
 <div class="hof-overlay" id="hofOverlay" aria-live="polite"></div>
@@ -2015,7 +2020,9 @@ function updateFilterLabel(){
   function toResults(){
     settle();
     requestAnimationFrame(()=>{
-      const t=topBlock.offsetHeight;
+      // first result sits just under the bar
+      const main=document.getElementById('main');
+      const t=Math.max(0, main.getBoundingClientRect().top + window.scrollY - bar.offsetHeight - 6);
       if(window.scrollY>t){ window.scrollTo(0,t); }
       lastY=turnY=Math.max(0,window.scrollY); dir=0;
     });
@@ -2028,7 +2035,7 @@ function updateFilterLabel(){
     if(performance.now()<ignoreUntil){ lastY=turnY=y; dir=0; ticking=false; return; }
     if(dy>0 && dir!==1){ dir=1; turnY=lastY; }
     else if(dy<0 && dir!==-1){ dir=-1; turnY=lastY; }
-    const nearTop = y < topBlock.offsetHeight + bar.offsetHeight;   // bar is (nearly) in its own spot
+    const nearTop = y < 80;   // at the top of the page the bar just stays
     if(nearTop || typing()) setTucked(false);
     else if(dir===1 && !tucked && y-turnY>TUCK_DIST) setTucked(true);
     else if(dir===-1 && tucked && turnY-y>REVEAL_DIST) setTucked(false);
