@@ -83,12 +83,20 @@
     box-shadow:inset 0 0 0 2px var(--frame-lt), 0 2px 0 var(--navy-dk);
   }
 
+  /* Top of the page: title, players, progress, "I am". Ordinary content — it scrolls away. */
+  .top-block{
+    background:linear-gradient(180deg,#5890c8 0%, #4878a8 100%);
+    background-color:#5890c8;
+    padding:12px 14px 0;
+    padding-top:calc(12px + env(safe-area-inset-top));
+  }
+  /* Only the slim search / filters / sort bar sticks. It never changes size on its own,
+     so nothing below it jumps. It slides away while scrolling down and returns on a deliberate pull up. */
   header{
     position:sticky;top:0;z-index:20;
-    background:linear-gradient(180deg,#5890c8 0%, #4878a8 60%, #386890 100%);
+    background:linear-gradient(180deg,#4878a8 0%, #386890 100%);
     background-color:#4878a8;
-    padding:12px 14px 11px;
-    padding-top:calc(12px + env(safe-area-inset-top));
+    padding:9px 14px 9px;
     border-bottom:3px solid var(--navy-dk);
     box-shadow:0 2px 0 rgba(0,0,0,.15);
     transition:transform .22s ease;
@@ -97,20 +105,17 @@
     backface-visibility:hidden;
     -webkit-backface-visibility:hidden;
   }
-  /* standalone (Home Screen) has no browser chrome, so clear the status bar ourselves */
-  @media (display-mode:standalone){
-    header{padding-top:calc(12px + env(safe-area-inset-top));}
-  }
-  /* slides up out of the way when scrolling down, returns on scroll up */
+  header .controls{margin-top:0;}
   header.tucked{transform:translate3d(0,-100%,0);}
-  /* mid-list the header comes back slim: just search / filters / sort.
-     Filter chips stay hidden unless FILTERS is tapped while slim. */
-  header.compact .title-row, header.compact #setupBox, header.compact #barsWrap, header.compact .viewas{display:none;}
-  header.compact{padding-top:calc(8px + env(safe-area-inset-top));padding-bottom:8px;}
-  header.compact:not(.peek-filters) .filter-rows{display:none;}
-  header.compact:not(.peek-filters) #filterToggle .caret{transform:none;}
-  header.compact.peek-filters .filter-rows{display:flex;}
-  header.compact.peek-filters #filterToggle .caret{transform:rotate(90deg);}
+  /* Home Screen app: no browser bar, so keep the sticky bar below the status bar and paint behind it */
+  .status-fill{display:none;}
+  @media (display-mode:standalone){
+    header{top:env(safe-area-inset-top);}
+    header.tucked{transform:translate3d(0,calc(-100% - env(safe-area-inset-top)),0);}
+    .status-fill{display:block;position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:#4878a8;z-index:21;}
+  }
+  /* a short search result list can't drag the bar back down the page */
+  main{min-height:100vh;}
   .title-row{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap;}
   h1{
     font-family:'Press Start 2P',monospace;font-size:12px;margin:0;
@@ -186,7 +191,11 @@
 
   /* ---- menu-style chips ---- */
   .controls{margin-top:9px;display:flex;gap:5px;flex-wrap:nowrap;align-items:center;}
-  .filter-rows{display:none;gap:5px;flex-wrap:wrap;margin-top:6px;}
+  /* filter chips drop down over the list, so the bar itself never grows */
+  .filter-rows{display:none;gap:5px;flex-wrap:wrap;
+    position:absolute;left:0;right:0;top:100%;margin-top:3px;padding:9px 14px 11px;
+    background:#386890;border-bottom:3px solid var(--navy-dk);box-shadow:0 4px 10px rgba(0,0,0,.25);}
+  @media (max-width:640px){ .filter-rows{padding:8px 10px 10px;} }
   .filter-rows.open{display:flex;}
   #filterToggle{flex-shrink:0;display:flex;align-items:center;gap:5px;}
   #filterToggle.active{background:var(--gold);box-shadow:inset 0 0 0 1px #ffe8a0, 0 2px 0 #a87800;}
@@ -501,7 +510,8 @@
 
   /* ---- mobile first ---- */
   @media (max-width:640px){
-    header{padding:10px 10px 9px;}
+    .top-block{padding:10px 10px 0;}
+    header{padding:8px 10px 8px;}
     h1{font-size:10px;}
     .sub{display:none;}
     main{padding:10px 10px 0;}
@@ -732,7 +742,8 @@
 </head>
 <body>
 
-<header>
+<div class="status-fill"></div>
+<div class="top-block" id="topBlock">
   <div class="title-row">
     <h1>KANTO TRAIL</h1>
     <span class="sub">LEAFGREEN × FIRERED — SHARED DEX LOG</span>
@@ -744,6 +755,8 @@
   </div>
   <div class="progress-wrap" id="barsWrap"></div>
   <div class="viewas">I AM: <select id="viewAsSel"></select></div>
+</div>
+<header>
   <div class="controls">
     <div class="search-wrap">
       <input class="search" id="search" placeholder="search…">
@@ -1945,11 +1958,9 @@ function renderBeastPanel(){
 // ============ RESTORED SUBSYSTEMS (dropped in the multi-player splice) ============
 // Filter row toggle
 const filterToggle=document.getElementById('filterToggle'), filterRows=document.getElementById('filterRows');
-try{ if(localStorage.getItem('kanto-filters')==='open'){ filterRows.classList.add('open'); filterToggle.classList.add('open'); } }catch(e){}
 filterToggle.addEventListener('click',()=>{
   const open=filterRows.classList.toggle('open');
   filterToggle.classList.toggle('open',open);
-  try{ localStorage.setItem('kanto-filters', open?'open':'closed'); }catch(e){}
 });
 function updateFilterLabel(){
   const active=document.querySelector('.chip[data-filter].on');
@@ -1982,57 +1993,51 @@ function updateFilterLabel(){
   });
 })();
 
-// Header tucks away on scroll-down and only comes back on a deliberate pull-up.
-// Mid-list it returns slim (search / filters / sort); the full header lives at the top.
+// The slim search bar slides away while scrolling down and only comes back on a deliberate
+// pull up — small wiggles don't trigger it. Near the top it simply sits in place.
 (function(){
-  const hdr=document.querySelector('header');
-  const TOP_ZONE=80;      // within this many px of the top: always the full header
+  const bar=document.querySelector('header'), topBlock=document.getElementById('topBlock');
   const TUCK_DIST=40;     // downward travel before it hides
-  const REVEAL_DIST=150;  // upward travel (one continuous pull) before it comes back
-  let lastY=Math.max(0,window.scrollY), turnY=lastY, dir=0, ticking=false, tucked=false, compact=false, fullH=0;
-
-  // Keep the list from jumping when the header changes size: the space the full header
-  // takes in the page is held with a bottom margin while it's slim.
-  // Browsers that do scroll anchoring would otherwise "correct" the scroll position when the
-  // header resizes; switch that off just for the resize.
-  const root=document.documentElement;
-  function noAnchor(){ root.style.overflowAnchor='none'; requestAnimationFrame(()=>requestAnimationFrame(()=>{ root.style.overflowAnchor=''; })); }
-  function holdSpace(){ noAnchor(); hdr.style.marginBottom = compact ? Math.max(0, fullH - hdr.offsetHeight)+'px' : ''; }
-  function setCompact(on){
-    if(on===compact) return;
-    if(on){ fullH=hdr.offsetHeight; hdr.classList.remove('peek-filters'); }
-    compact=on; hdr.classList.toggle('compact',on); holdSpace();
-  }
+  const REVEAL_DIST=150;  // one continuous pull up before it comes back
+  let lastY=Math.max(0,window.scrollY), turnY=lastY, dir=0, ticking=false, tucked=false;
+  const typing=()=>/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName||'');
+  const fRows=document.getElementById('filterRows'), fToggle=document.getElementById('filterToggle');
   function setTucked(on){
-    tucked=on; hdr.classList.toggle('tucked',on);
-    if(on && hdr.classList.contains('peek-filters')){ hdr.classList.remove('peek-filters'); holdSpace(); }
+    if(on===tucked) return;
+    tucked=on; bar.classList.toggle('tucked',on);
+    if(on){ fRows.classList.remove('open'); fToggle.classList.remove('open'); }
   }
-
+  // Scrolling the app causes itself (a filter, sort or search re-draws the list) isn't the
+  // reader scrolling, so it never hides or shows the bar.
+  let ignoreUntil=0;
+  function settle(){ ignoreUntil=performance.now()+500; }
+  // After a filter / sort / search change, start the results right under the bar.
+  function toResults(){
+    settle();
+    requestAnimationFrame(()=>{
+      const t=topBlock.offsetHeight;
+      if(window.scrollY>t){ window.scrollTo(0,t); }
+      lastY=turnY=Math.max(0,window.scrollY); dir=0;
+    });
+  }
+  bar.addEventListener('click',e=>{ settle(); if(e.target.closest('.chip[data-filter], #hideDone')) toResults(); },true);
+  bar.addEventListener('input',e=>{ if(e.target.id==='search') toResults(); },true);
+  bar.addEventListener('change',e=>{ if(e.target.id==='sortSel') toResults(); },true);
   function onScroll(){
     const y=Math.max(0,window.scrollY), dy=y-lastY;
+    if(performance.now()<ignoreUntil){ lastY=turnY=y; dir=0; ticking=false; return; }
     if(dy>0 && dir!==1){ dir=1; turnY=lastY; }
     else if(dy<0 && dir!==-1){ dir=-1; turnY=lastY; }
-    if(y<TOP_ZONE){
-      if(tucked) setTucked(false);
-      setCompact(false);
-    } else if(dir===1 && !tucked && y-turnY>TUCK_DIST){
-      if(!/INPUT|SELECT/.test(document.activeElement?.tagName||'')){ setCompact(true); setTucked(true); }
-    } else if(dir===-1 && tucked && turnY-y>REVEAL_DIST){
-      setTucked(false);
-    }
+    const nearTop = y < topBlock.offsetHeight + bar.offsetHeight;   // bar is (nearly) in its own spot
+    if(nearTop || typing()) setTucked(false);
+    else if(dir===1 && !tucked && y-turnY>TUCK_DIST) setTucked(true);
+    else if(dir===-1 && tucked && turnY-y>REVEAL_DIST) setTucked(false);
     lastY=y; ticking=false;
   }
   window.addEventListener('scroll',()=>{
     if(!ticking){ requestAnimationFrame(onScroll); ticking=true; }
   },{passive:true});
-  document.getElementById('search').addEventListener('focus',()=>{ setTucked(false); });
-  // FILTERS tapped while slim: show the chips just for now, without changing the saved open/closed choice
-  document.getElementById('filterToggle').addEventListener('click',ev=>{
-    if(!compact) return;
-    ev.stopImmediatePropagation();
-    hdr.classList.toggle('peek-filters');
-    holdSpace();
-  },true);
+  document.getElementById('search').addEventListener('focus',()=>setTucked(false));
 })();
 
 // Add-to-Home-Screen hint (iOS Safari only, dismissible, hidden when standalone)
